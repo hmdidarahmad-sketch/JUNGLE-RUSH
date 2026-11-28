@@ -7,7 +7,7 @@ A real, playable 3D endless runner built with Three.js / WebGL2 — no game engi
 Because the game uses native ES modules (`<script type="module">`), you can't just double-click `index.html` — browsers block module imports over the `file://` protocol. Serve the folder instead:
 
 ```bash
-# from inside the jungle-rush/ folder
+# from inside the folder that contains index.html
 python3 -m http.server 8000
 # then open http://localhost:8000 in your browser
 ```
@@ -18,12 +18,38 @@ Three.js itself is loaded at runtime from a CDN (jsDelivr) via an import map in 
 
 ## Publishing to GitHub Pages
 
-1. Push this folder's contents to the root of a GitHub repository (or to a `docs/` folder — either works).
-2. In the repo, go to **Settings → Pages**.
-3. Under "Build and deployment", set **Source** to "Deploy from a branch", pick your branch, and the root (or `/docs`) folder.
-4. Save. GitHub will give you a URL like `https://<username>.github.io/<repo>/` within a minute or two.
+This zip is already flat — `index.html` sits at the top level, right next to `style.css`, `README.md` and the `js/` folder — so you can unzip it straight into a new repository with no restructuring. Every asset reference in the code is a **relative path** (`style.css`, `js/main.js`, etc. — never a leading `/`), so it works identically whether the site ends up at the root of a custom domain or nested under `https://<username>.github.io/<repo>/`.
 
-No build step is needed — the raw files are the deployed site.
+### Option A — upload through the GitHub website (no git needed)
+
+1. On GitHub, click **New repository**, give it a name (e.g. `jungle-rush`), and create it (public, no README/`.gitignore`/license — leave it empty).
+2. Unzip `jungle-rush.zip` on your computer. You should see `index.html`, `style.css`, `README.md` and a `js/` folder sitting directly inside the extracted folder.
+3. On the new repo's page, click **Add file → Upload files**.
+4. Drag in `index.html`, `style.css`, `README.md`, and the whole `js` folder (GitHub preserves the folder structure automatically). Commit the upload.
+5. Go to **Settings → Pages**.
+6. Under "Build and deployment" → **Source**, choose **Deploy from a branch**. Under "Branch", pick `main` and the folder **`/ (root)`**. Click **Save**.
+7. Wait 1–2 minutes, then refresh the Pages settings page — it will show your live URL: `https://<username>.github.io/<repo>/`.
+
+### Option B — push with git
+
+```bash
+# from inside the unzipped jungle-rush folder (the one containing index.html)
+git init
+git add .
+git commit -m "Jungle Rush: initial playable version"
+git branch -M main
+git remote add origin https://github.com/<username>/<repo>.git
+git push -u origin main
+```
+Then do steps 5–7 above (Settings → Pages → Deploy from branch `main`, folder `/ (root)`).
+
+### Checklist if the page loads blank or 404s on an asset
+
+- The repo must contain `index.html` at the path you told Pages to serve from (root, in both options above) — not nested one level deeper inside an extra `jungle-rush/` folder. If GitHub shows `jungle-rush/index.html` instead of `index.html` at the repo's top level, move the files up one level and re-commit.
+- Give GitHub Pages a minute or two after the first deploy, and hard-refresh (Ctrl/Cmd+Shift+R) — it's a static CDN and can cache briefly.
+- Open the browser console on the live URL: a red CSP/network error naming `cdn.jsdelivr.net` almost always means a corporate/network firewall is blocking it, not a bug in the repo — try a different network.
+
+No build step, bundler, or `npm install` is ever needed — the committed files *are* the deployed site.
 
 ## Controls
 
