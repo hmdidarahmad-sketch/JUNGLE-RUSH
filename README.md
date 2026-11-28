@@ -2,6 +2,8 @@
 
 A real, playable 3D endless runner built with Three.js / WebGL2 — no game engine, no build step, no paid assets. Everything (environment, character, obstacles, coins, audio) is generated procedurally in code.
 
+**Every file lives at the top level — there are no subfolders at all.** This is deliberate: it means there is nothing for an upload tool (especially a phone's file picker, which usually can't upload a folder's structure) to get wrong. Just put all 11 files in the same place, wherever that is.
+
 ## Running it locally
 
 Because the game uses native ES modules (`<script type="module">`), you can't just double-click `index.html` — browsers block module imports over the `file://` protocol. Serve the folder instead:
@@ -14,26 +16,24 @@ python3 -m http.server 8000
 
 Any static server works (`npx serve`, VS Code's "Live Server" extension, etc.) — the game has no server-side code and no dependencies to install.
 
-Three.js itself is loaded at runtime from a CDN (jsDelivr) via an import map in `index.html`, so you need an internet connection the first time each browser loads it (it's cached after that). If you'd rather have it fully offline, download `three.module.js` (v0.160.0) from https://unpkg.com/three@0.160.0/build/three.module.js and point the import map in `index.html` at a local copy instead.
+Three.js itself is loaded at runtime from a CDN (jsDelivr) via an import map in `index.html`, so you need an internet connection the first time each browser loads it (it's cached after that). If you'd rather have it fully offline, download `three.module.js` (v0.160.0) from https://unpkg.com/three@0.160.0/build/three.module.js, save it next to the other files as `three.module.js`, and change the import map in `index.html` from the jsDelivr URL to `"./three.module.js"`.
 
 ## Publishing to GitHub Pages
 
-This zip is already flat — `index.html` sits at the top level, right next to `style.css`, `README.md` and the `js/` folder — so you can unzip it straight into a new repository with no restructuring. Every asset reference in the code is a **relative path** (`style.css`, `js/main.js`, etc. — never a leading `/`), so it works identically whether the site ends up at the root of a custom domain or nested under `https://<username>.github.io/<repo>/`.
+### Option A — upload through the GitHub website (works fine from a phone)
 
-### Option A — upload through the GitHub website (no git needed)
-
-1. On GitHub, click **New repository**, give it a name (e.g. `jungle-rush`), and create it (public, no README/`.gitignore`/license — leave it empty).
-2. Unzip `jungle-rush.zip` on your computer. You should see `index.html`, `style.css`, `README.md` and a `js/` folder sitting directly inside the extracted folder.
-3. On the new repo's page, click **Add file → Upload files**.
-4. Drag in `index.html`, `style.css`, `README.md`, and the whole `js` folder (GitHub preserves the folder structure automatically). Commit the upload.
+1. On GitHub, tap **New repository**, give it a name (e.g. `jungle-rush`), and create it (public, leave "Add a README" unchecked — start empty).
+2. Unzip `jungle-rush.zip`. You'll see 11 files — `index.html`, `style.css`, `README.md`, and 8 `.js` files — all sitting loose, with **no folder** around them.
+3. On the new repo's page, tap **Add file → Upload files**.
+4. Select **all 11 files at once** (use "select all" in your file picker) and upload them in a single commit. Do not upload them one at a time in separate commits, and don't create a folder for them — they all go straight into the repo's root, side by side.
 5. Go to **Settings → Pages**.
-6. Under "Build and deployment" → **Source**, choose **Deploy from a branch**. Under "Branch", pick `main` and the folder **`/ (root)`**. Click **Save**.
-7. Wait 1–2 minutes, then refresh the Pages settings page — it will show your live URL: `https://<username>.github.io/<repo>/`.
+6. Under "Build and deployment" → **Source**, choose **Deploy from a branch**. Under "Branch", pick `main` and the folder **`/ (root)`**. Tap **Save**.
+7. Wait 1–2 minutes, then open **Settings → Pages** again — it will show "Your site is live at `https://<username>.github.io/<repo>/`" with a recent timestamp. Open that link.
 
 ### Option B — push with git
 
 ```bash
-# from inside the unzipped jungle-rush folder (the one containing index.html)
+# from inside the unzipped folder (the one containing index.html)
 git init
 git add .
 git commit -m "Jungle Rush: initial playable version"
@@ -43,11 +43,17 @@ git push -u origin main
 ```
 Then do steps 5–7 above (Settings → Pages → Deploy from branch `main`, folder `/ (root)`).
 
-### Checklist if the page loads blank or 404s on an asset
+### If the page gets stuck on the "Loading jungle..." screen and never moves
 
-- The repo must contain `index.html` at the path you told Pages to serve from (root, in both options above) — not nested one level deeper inside an extra `jungle-rush/` folder. If GitHub shows `jungle-rush/index.html` instead of `index.html` at the repo's top level, move the files up one level and re-commit.
-- Give GitHub Pages a minute or two after the first deploy, and hard-refresh (Ctrl/Cmd+Shift+R) — it's a static CDN and can cache briefly.
-- Open the browser console on the live URL: a red CSP/network error naming `cdn.jsdelivr.net` almost always means a corporate/network firewall is blocking it, not a bug in the repo — try a different network.
+This almost always means one of the 8 `.js` files (most often `main.js`) is coming back 404 from the live site, which silently stops the whole script before it ever updates the loading bar. To check: open `https://<username>.github.io/<repo>/main.js` directly in your browser.
+
+- **If it shows actual JavaScript code** → the file's fine; the problem is something else (see below).
+- **If it shows a GitHub 404 page** → the file isn't where the site expects it. The most common cause is a folder getting created by accident during upload (e.g. the files ended up inside a `jungle-rush/` or `js/` subfolder instead of the repo root). Open the repo's file list on GitHub: you should see `index.html`, `main.js`, `world.js`, etc. **directly** in the list — not sitting inside another folder. If you do see them inside a subfolder, delete that folder and re-upload all 11 files straight into the root in one go (step 4 above).
+
+Other things worth checking if it's still stuck after that:
+- Give GitHub Pages a minute or two after any new upload, and hard-refresh the page (or reload in a private/incognito tab) — it can cache briefly.
+- Open the page on a different network (e.g. switch from mobile data to Wi-Fi or vice versa). A small number of networks/firewalls block `cdn.jsdelivr.net`, which is where Three.js itself loads from; if that's blocked, the loading screen will also hang. A different network ruling this in or out takes 10 seconds and tells us which of the two problems it is.
+- On desktop, press F12 (or right-click → Inspect) and look at the Console tab for a red error — it will name the exact file or URL that failed, which is the fastest way to pin this down if the steps above don't resolve it.
 
 No build step, bundler, or `npm install` is ever needed — the committed files *are* the deployed site.
 
@@ -58,17 +64,19 @@ No build step, bundler, or `npm install` is ever needed — the committed files 
 
 ## Project structure
 
+All files sit together at the same level — no folders:
+
 ```
-index.html        – page shell, UI markup, import map
-style.css         – all UI styling (menu, HUD, pause, game over)
-js/config.js      – shared tunable constants (speeds, lane positions, timings)
-js/world.js       – procedural jungle: ground/path texture, trees, rocks, ferns, lighting, fog, segment recycling
-js/player.js      – procedural explorer character, lane movement, jump/slide, run animation, collision box
-js/obstacles.js   – 5 obstacle types (log, rock, wooden barrier, mud pit, hanging branch), spawning & pooling
-js/coins.js       – rotating coin spawning, arcs/trails, collection, pooling
-js/ui.js          – DOM wiring for menu / HUD / pause / game-over / settings screens
-js/audio.js       – fully procedural WebAudio sound effects, ambient jungle bed and generative music (no audio files)
-js/main.js        – game loop, state machine, input handling, camera rig, scoring, save system
+index.html   – page shell, UI markup, import map
+style.css    – all UI styling (menu, HUD, pause, game over)
+config.js    – shared tunable constants (speeds, lane positions, timings)
+world.js     – procedural jungle: ground/path texture, trees, rocks, ferns, lighting, fog, segment recycling
+player.js    – procedural explorer character, lane movement, jump/slide, run animation, collision box
+obstacles.js – 5 obstacle types (log, rock, wooden barrier, mud pit, hanging branch), spawning & pooling
+coins.js     – rotating coin spawning, arcs/trails, collection, pooling
+ui.js        – DOM wiring for menu / HUD / pause / game-over / settings screens
+audio.js     – fully procedural WebAudio sound effects, ambient jungle bed and generative music (no audio files)
+main.js      – game loop, state machine, input handling, camera rig, scoring, save system
 ```
 
 ## Implemented features
@@ -91,5 +99,5 @@ js/main.js        – game loop, state machine, input handling, camera rig, scor
 - The player character and jungle decoration are procedurally built from primitive geometry (capsules, spheres, icosahedrons) rather than a sculpted/animated GLB model — this keeps the game 100% dependency-free and license-clean, but it's intentionally stylized/low-poly rather than photorealistic. Swapping in a licensed GLB character or tree/rock asset pack is straightforward: load it in `player.js` / `world.js` with `GLTFLoader` and reuse the existing lane/animation logic.
 - Three.js loads from a CDN at runtime (see "Running it locally" above for an offline alternative).
 - Audio is generated with the WebAudio API rather than produced from recorded samples — it keeps the project asset-free, but it's synthesized "jungle" ambience rather than real field recordings.
-- Performance has been designed around object pooling, capped shadow resolution and a limited fog draw distance, but it has not been profiled on real low-end Android hardware — on very old devices you may want to lower `VISIBLE_SEGMENTS` in `js/config.js` or disable `renderer.shadowMap.enabled` in `js/main.js`.
-- This was built and logic-tested (game loop, collisions, scoring, pause/restart, save system) in a sandboxed environment without outbound access to the Three.js CDN, so it could not be visually verified in a real browser before delivery. The code has been reviewed carefully and run through an automated logic smoke test, but please flag anything that looks visually off and it can be fixed quickly.
+- Performance has been designed around object pooling, capped shadow resolution and a limited fog draw distance, but it has not been profiled on real low-end Android hardware — on very old devices you may want to lower `VISIBLE_SEGMENTS` in `config.js` or disable `renderer.shadowMap.enabled` in `main.js`.
+- This was built and logic-tested (game loop, collisions, scoring, pause/restart, save system) in a sandboxed environment without outbound access to the Three.js CDN, so it could not be visually verified end-to-end in a real browser before delivery. The code has been reviewed carefully and run through an automated logic smoke test. If anything still looks or behaves oddly once it's live, share what you're seeing and it can be fixed quickly.
