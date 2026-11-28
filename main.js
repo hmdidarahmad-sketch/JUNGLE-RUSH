@@ -5,27 +5,30 @@ import { ObstacleManager } from './obstacles.js';
 import { CoinManager } from './coins.js';
 import { UI } from './ui.js';
 import { AudioManager } from './audio.js';
-import {
-  BASE_SPEED, MAX_SPEED, SPEED_RAMP, STORAGE_KEY,
-} from './config.js';
+import { STORAGE_KEY, LEVELS } from './config.js';
 
 // ---------------------------------------------------------------------------
 // Save data
 // ---------------------------------------------------------------------------
+function defaultSave() {
+  return { best: 0, coins: 0, unlockedLevels: 1, music: true, sfx: true, volume: 70 };
+}
 function loadSave() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { best: 0, coins: 0, music: true, sfx: true, volume: 70 };
+    if (!raw) return defaultSave();
     const parsed = JSON.parse(raw);
+    const d = defaultSave();
     return {
       best: parsed.best || 0,
       coins: parsed.coins || 0,
+      unlockedLevels: Math.min(LEVELS.length, Math.max(1, parsed.unlockedLevels || 1)),
       music: parsed.music !== false,
       sfx: parsed.sfx !== false,
-      volume: typeof parsed.volume === 'number' ? parsed.volume : 70,
+      volume: typeof parsed.volume === 'number' ? parsed.volume : d.volume,
     };
   } catch (e) {
-    return { best: 0, coins: 0, music: true, sfx: true, volume: 70 };
+    return defaultSave();
   }
 }
 function writeSave(save) {
@@ -81,47 +84,66 @@ const obstacleManager = new ObstacleManager(scene, (freeLanes, z) => {
 // ---------------------------------------------------------------------------
 // Game state
 // ---------------------------------------------------------------------------
-const STATE = { MENU: 'menu', PLAYING: 'playing', PAUSED: 'paused', GAMEOVER: 'gameover' };
+const STATE = {
+  MENU: 'menu', LEVEL_SELECT: 'level_select', PLAYING: 'playing',
+  PAUSED: 'paused', LEVEL_COMPLETE: 'level_complete', GAMEOVER: 'gameover',
+};
 let state = STATE.MENU;
+let currentLevel = LEVELS[0];
 
 let distance = 0;
 let coinsThisRun = 0;
 let elapsedPlaying = 0;
 let gameOverTimer = 0;
 let pendingGameOver = false;
+let pendingLevelComplete = false;
+let levelCompleteTimer = 0;
 
 function currentSpeed() {
-  return Math.min(MAX_SPEED, BASE_SPEED + elapsedPlaying * SPEED_RAMP);
+  return Math.min(currentLevel.maxSpeed, currentLevel.baseSpeed + elapsedPlaying * currentLevel.speedRamp);
 }
 function speedFactor() {
-  return (currentSpeed() - BASE_SPEED) / (MAX_SPEED - BASE_SPEED);
+  const span = currentLevel.maxSpeed - currentLevel.baseSpeed;
+  return span > 0 ? (currentSpeed() - currentLevel.baseSpeed) / span : 0;
 }
 function currentScore() {
   return Math.floor(distance) * 1 + coinsThisRun * 5;
 }
 
-function resetRun() {
+function resetRun(level) {
+  currentLevel = level;
   distance = 0;
   coinsThisRun = 0;
   elapsedPlaying = 0;
   gameOverTimer = 0;
   pendingGameOver = false;
+  pendingLevelComplete = false;
+  levelCompleteTimer = 0;
   player.reset();
   world.reset();
+  obstacleManager.density = level.obstacleDensity;
   obstacleManager.reset();
   coinManager.reset();
 }
 
-function startGame() {
+function startLevel(level) {
   audio.unlock();
-  resetRun();
+  resetRun(level);
   state = STATE.PLAYING;
   ui.showHud();
+  ui.updateHudLevel(level);
 }
 
 function goToMenu() {
   state = STATE.MENU;
+  player.standIdle();
   ui.showMenu(save.best, save.coins);
+}
+
+function goToLevelSelect() {
+  state = STATE.LEVEL_SELECT;
+  player.standIdle();
+  ui.showLevelSelect(LEVELS, save.unlockedLevels, (level) => startLevel(level));
 }
 
 function endGame() {
@@ -132,6 +154,27 @@ function endGame() {
   save.coins += coinsThisRun;
   writeSave(save);
   ui.showGameOver({ score, distance, coins: coinsThisRun, best: save.best, isNewBest });
+}
+
+function completeLevel() {
+  state = STATE.LEVEL_COMPLETE;
+  player.standIdle();
+  const score = currentScore();
+  save.coins += coinsThisRun;
+  if (score > save.best) save.best = score;
+  const nextIndex = currentLevel.id + 1;
+  const unlockedNext = nextIndex < LEVELS.length && nextIndex + 1 > save.unlockedLevels;
+  if (unlockedNext) save.unlockedLevels = nextIndex + 1;
+  writeSave(save);
+  const nextLevel = LEVELS[nextIndex] || null;
+  ui.showLevelComplete({
+    levelName: currentLevel.name, score, distance, coins: coinsThisRun,
+    unlockedNext, nextLevel,
+  }, {
+    onNext: nextLevel ? () => startLevel(nextLevel) : null,
+    onReplay: () => startLevel(currentLevel),
+    onLevelSelect: goToLevelSelect,
+  });
 }
 
 function togglePause() {
@@ -159,7 +202,7 @@ window.addEventListener('keydown', (e) => {
   } else if (state === STATE.PAUSED) {
     if (e.code === 'Escape') togglePause();
   } else if (state === STATE.MENU) {
-    if (e.code === 'Space' || e.code === 'Enter') startGame();
+    if (e.code === 'Space' || e.code === 'Enter') goToLevelSelect();
   }
 });
 
@@ -191,14 +234,17 @@ touchLayer.addEventListener('pointerup', (e) => {
 // ---------------------------------------------------------------------------
 // UI button wiring
 // ---------------------------------------------------------------------------
-ui.el.btnPlay.addEventListener('click', startGame);
+ui.el.btnPlay.addEventListener('click', goToLevelSelect);
 ui.el.btnSettings.addEventListener('click', () => ui.showSettings());
 ui.el.btnSettingsBack.addEventListener('click', () => ui.hideSettings());
+ui.el.btnLevelSelectBack.addEventListener('click', goToMenu);
 ui.el.btnPause.addEventListener('click', togglePause);
 ui.el.btnResume.addEventListener('click', togglePause);
-ui.el.btnRestartPause.addEventListener('click', () => { ui.hidePause(); startGame(); });
+ui.el.btnRestartPause.addEventListener('click', () => { ui.hidePause(); startLevel(currentLevel); });
+ui.el.btnLevelSelectPause.addEventListener('click', () => { ui.hidePause(); goToLevelSelect(); });
 ui.el.btnMenuPause.addEventListener('click', () => { ui.hidePause(); goToMenu(); });
-ui.el.btnRestart.addEventListener('click', startGame);
+ui.el.btnRestart.addEventListener('click', () => startLevel(currentLevel));
+ui.el.btnLevelSelectOver.addEventListener('click', goToLevelSelect);
 ui.el.btnMenu.addEventListener('click', goToMenu);
 
 ui.el.toggleMusic.checked = save.music;
@@ -219,13 +265,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Camera chase rig
+// Camera rigs: chase camera during gameplay, slow orbiting showcase on menus
 // ---------------------------------------------------------------------------
 const camOffset = new THREE.Vector3(0, 4.3, 7.6);
 const camLookAhead = 6;
 let camCurrentX = 0;
 
-function updateCamera(delta) {
+function updateChaseCamera(delta) {
   const targetX = player.mesh.position.x * 0.5; // camera trails lane changes a bit, doesn't fully commit
   camCurrentX = THREE.MathUtils.lerp(camCurrentX, targetX, Math.min(1, delta * 6));
   const pz = player.worldZ;
@@ -234,11 +280,24 @@ function updateCamera(delta) {
   camera.lookAt(lookTarget);
 }
 
+let showcaseAngle = 0;
+function updateShowcaseCamera(delta) {
+  showcaseAngle += delta * 0.22;
+  const cx = player.mesh.position.x;
+  const cz = player.mesh.position.z;
+  const radius = 3.4;
+  camera.position.set(
+    cx + Math.sin(showcaseAngle) * 0.9,
+    1.55 + Math.sin(showcaseAngle * 0.6) * 0.06,
+    cz + radius
+  );
+  camera.lookAt(cx, 1.25, cz);
+}
+
 // ---------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
-let obstacleBoxesCache = [];
 
 function checkCollisions() {
   const pBox = player.getBoundingBox();
@@ -255,7 +314,7 @@ function animate() {
   const delta = Math.min(rawDelta, 1 / 30); // clamp for tab-switch / lag spikes
 
   if (state === STATE.PLAYING) {
-    if (!pendingGameOver) {
+    if (!pendingGameOver && !pendingLevelComplete) {
       elapsedPlaying += delta;
       const speed = currentSpeed();
       distance += speed * delta;
@@ -275,19 +334,31 @@ function animate() {
         audio.playCollision();
         pendingGameOver = true;
         gameOverTimer = 0.6;
+      } else if (distance >= currentLevel.targetDistance) {
+        pendingLevelComplete = true;
+        levelCompleteTimer = 0.5;
       }
 
       audio.update(delta, player.state === 'running', speedFactor());
-      ui.updateHud(currentScore(), distance, coinsThisRun);
-    } else {
+      ui.updateHud(currentScore(), distance, coinsThisRun, currentLevel.targetDistance);
+    } else if (pendingGameOver) {
       // world is frozen in place while the stumble/fall plays out
       player.updateDeath(delta);
       gameOverTimer -= delta;
       if (gameOverTimer <= 0) endGame();
+    } else {
+      levelCompleteTimer -= delta;
+      if (levelCompleteTimer <= 0) completeLevel();
     }
+    updateChaseCamera(delta);
+  } else if (state === STATE.MENU || state === STATE.LEVEL_SELECT || state === STATE.LEVEL_COMPLETE) {
+    player.update(delta, 0);
+    updateShowcaseCamera(delta);
+  } else {
+    // paused / gameover: hold the last chase-camera framing, keep idle secondary motion still
+    updateChaseCamera(0);
   }
 
-  updateCamera(delta);
   renderer.render(scene, camera);
 }
 

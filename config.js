@@ -24,4 +24,28 @@ export const FOG_COLOR = 0x9fd1b0;
 export const SKY_TOP = 0xbfe9c9;
 export const SKY_BOTTOM = 0x3c7a4a;
 
-export const STORAGE_KEY = 'jungleRush.save.v1';
+export const STORAGE_KEY = 'jungleRush.save.v2';
+
+// Levels: each is a distinct difficulty/goal preset. Reaching targetDistance wins the level.
+export const LEVELS = [
+  {
+    id: 0, name: 'Trailhead', subtitle: 'Easy jungle path',
+    targetDistance: 300, baseSpeed: 7.5, maxSpeed: 14, speedRamp: 0.03, obstacleDensity: 0.75,
+  },
+  {
+    id: 1, name: 'Deep Thicket', subtitle: 'More obstacles',
+    targetDistance: 500, baseSpeed: 9, maxSpeed: 17, speedRamp: 0.04, obstacleDensity: 1.0,
+  },
+  {
+    id: 2, name: 'River Crossing', subtitle: 'Faster pace',
+    targetDistance: 750, baseSpeed: 10.5, maxSpeed: 19.5, speedRamp: 0.05, obstacleDensity: 1.1,
+  },
+  {
+    id: 3, name: "Ruins Run", subtitle: 'Dense hazards',
+    targetDistance: 1000, baseSpeed: 11.5, maxSpeed: 21.5, speedRamp: 0.055, obstacleDensity: 1.25,
+  },
+  {
+    id: 4, name: 'Jungle Gauntlet', subtitle: 'Endless, max difficulty',
+    targetDistance: Infinity, baseSpeed: 12.5, maxSpeed: 23, speedRamp: 0.06, obstacleDensity: 1.4,
+  },
+];

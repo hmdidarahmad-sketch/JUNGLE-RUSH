@@ -163,6 +163,7 @@ export class ObstacleManager {
     this.pool = [];
     this.active = [];
     this.nextIndex = 0;
+    this.density = 1; // level difficulty multiplier, set by the game before reset()
     this.onFreeLaneSlot = onFreeLaneSlot; // callback(lane, zCenter) used by CoinManager
     for (let i = 0; i < VISIBLE_SEGMENTS; i++) this._spawnSegment(i);
   }
@@ -182,10 +183,12 @@ export class ObstacleManager {
 
     if (index < 2) { this.nextIndex = Math.max(this.nextIndex, index + 1); return; } // safe start zone
 
-    const slots = 2 + Math.floor(rng() * 2); // 2-3 obstacle "beats" per segment
+    const baseSlots = 2 + Math.floor(rng() * 2); // 2-3 obstacle "beats" per segment
+    const slots = Math.max(1, Math.round(baseSlots * this.density));
     for (let s = 0; s < slots; s++) {
       const z = segCenterZ - SEGMENT_LENGTH / 2 + ((s + 0.5) / slots) * SEGMENT_LENGTH + (rng() - 0.5) * 3;
-      const laneCount = rng() < 0.6 ? 1 : 2; // how many lanes occupied this beat
+      const twoLaneChance = Math.min(0.85, 0.4 * this.density);
+      const laneCount = rng() < (1 - twoLaneChance) ? 1 : 2; // how many lanes occupied this beat
       const lanesUsed = new Set();
       while (lanesUsed.size < Math.min(laneCount, 2)) lanesUsed.add(Math.floor(rng() * 3));
       // guarantee at least one lane stays completely open
