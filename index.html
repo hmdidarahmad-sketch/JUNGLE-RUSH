@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Jungle Rush</title>
+<link rel="stylesheet" href="style.css" />
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+
+  <canvas id="game-canvas"></canvas>
+
+  <!-- MAIN MENU -->
+  <div id="main-menu" class="overlay">
+    <div class="menu-panel">
+      <h1 class="logo">JUNGLE <span>RUSH</span></h1>
+      <p class="tagline">Run. Jump. Slide. Survive the jungle.</p>
+
+      <div class="stat-row">
+        <div class="stat-chip">
+          <span class="stat-icon">🏆</span>
+          <span class="stat-label">Best</span>
+          <span id="menu-best" class="stat-value">0</span>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-icon">🪙</span>
+          <span class="stat-label">Coins</span>
+          <span id="menu-coins" class="stat-value">0</span>
+        </div>
+      </div>
+
+      <button id="btn-play" class="btn btn-primary">▶ PLAY</button>
+      <button id="btn-settings" class="btn btn-secondary">⚙ SETTINGS</button>
+
+      <p class="hint desktop-only">Arrows / Space to move &amp; jump · Down to slide · Esc to pause</p>
+      <p class="hint mobile-only">Swipe to move, jump &amp; slide</p>
+    </div>
+  </div>
+
+  <!-- SETTINGS PANEL -->
+  <div id="settings-panel" class="overlay hidden">
+    <div class="menu-panel">
+      <h2 class="panel-title">Settings</h2>
+
+      <div class="setting-row">
+        <span>Music</span>
+        <label class="switch">
+          <input type="checkbox" id="toggle-music" checked>
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <span>Sound FX</span>
+        <label class="switch">
+          <input type="checkbox" id="toggle-sfx" checked>
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+      <div class="setting-row">
+        <span>Volume</span>
+        <input type="range" id="volume-slider" min="0" max="100" value="70">
+      </div>
+
+      <button id="btn-settings-back" class="btn btn-secondary">BACK</button>
+    </div>
+  </div>
+
+  <!-- GAMEPLAY HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-chip">
+        <span class="hud-icon">⭐</span>
+        <span id="hud-score">0</span>
+      </div>
+      <div class="hud-chip">
+        <span class="hud-icon">📏</span>
+        <span id="hud-distance">0</span><span class="unit">m</span>
+      </div>
+      <div class="hud-chip">
+        <span class="hud-icon">🪙</span>
+        <span id="hud-coins">0</span>
+      </div>
+      <button id="btn-pause" class="icon-btn">⏸</button>
+    </div>
+  </div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-menu" class="overlay hidden">
+    <div class="menu-panel">
+      <h2 class="panel-title">Paused</h2>
+      <button id="btn-resume" class="btn btn-primary">▶ RESUME</button>
+      <button id="btn-restart-pause" class="btn btn-secondary">⟲ RESTART</button>
+      <button id="btn-menu-pause" class="btn btn-secondary">☰ MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div id="game-over" class="overlay hidden">
+    <div class="menu-panel">
+      <h2 class="panel-title over-title">GAME OVER</h2>
+      <div id="new-best-badge" class="new-best hidden">★ NEW BEST ★</div>
+
+      <div class="result-grid">
+        <div class="result-item">
+          <span class="result-label">Score</span>
+          <span id="over-score" class="result-value">0</span>
+        </div>
+        <div class="result-item">
+          <span class="result-label">Distance</span>
+          <span id="over-distance" class="result-value">0 m</span>
+        </div>
+        <div class="result-item">
+          <span class="result-label">Coins</span>
+          <span id="over-coins" class="result-value">0</span>
+        </div>
+        <div class="result-item">
+          <span class="result-label">Best</span>
+          <span id="over-best" class="result-value">0</span>
+        </div>
+      </div>
+
+      <button id="btn-restart" class="btn btn-primary">⟲ RESTART</button>
+      <button id="btn-menu" class="btn btn-secondary">☰ MAIN MENU</button>
+    </div>
+  </div>
+
+  <!-- MOBILE TOUCH HINT LAYER (invisible, just captures swipes over canvas) -->
+  <div id="touch-layer"></div>
+
+  <!-- Loading screen -->
+  <div id="loading-screen">
+    <div class="loader-content">
+      <h1 class="logo small">JUNGLE <span>RUSH</span></h1>
+      <div class="loader-bar"><div id="loader-fill"></div></div>
+      <p id="loader-text">Loading jungle...</p>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
