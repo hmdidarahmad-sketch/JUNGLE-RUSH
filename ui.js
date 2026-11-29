@@ -56,7 +56,23 @@ export class UI {
       toggleMusic: document.getElementById('toggle-music'),
       toggleSfx: document.getElementById('toggle-sfx'),
       volumeSlider: document.getElementById('volume-slider'),
+      graphicsGroup: document.getElementById('graphics-group'),
     };
+    this.el.graphicsButtons = Array.from(this.el.graphicsGroup.querySelectorAll('.segmented-btn'));
+  }
+
+  // qualityName: 'low' | 'medium' | 'high'
+  setGraphicsQuality(qualityName) {
+    for (const btn of this.el.graphicsButtons) {
+      btn.classList.toggle('active', btn.dataset.quality === qualityName);
+    }
+  }
+
+  // fn(qualityName) fires when the user taps a Low/Medium/High button
+  onGraphicsChange(fn) {
+    for (const btn of this.el.graphicsButtons) {
+      btn.addEventListener('click', () => fn(btn.dataset.quality));
+    }
   }
 
   setLoading(pct, text) {

@@ -1,6 +1,7 @@
 // Obstacle generation, pooling, recycling and collision box bookkeeping.
 import * as THREE from 'three';
 import { LANE_X, SEGMENT_LENGTH, VISIBLE_SEGMENTS } from './config.js';
+import { buildWoodTextureSet, buildRockTextureSet, buildMudTextureSet } from './textures.js';
 
 const TYPES = ['log', 'rock', 'barrier', 'mud', 'branch'];
 
@@ -18,14 +19,19 @@ const HALF_DEPTH = { log: 0.35, barrier: 0.22, mud: 0.5, branch: 0.22, rock: 0.5
 let sharedMaterials = null;
 function materials() {
   if (sharedMaterials) return sharedMaterials;
+  const wood = buildWoodTextureSet(41, true);
+  const woodDark = buildWoodTextureSet(42, false);
+  const branch = buildWoodTextureSet(43, false);
+  const rock = buildRockTextureSet(44);
+  const mud = buildMudTextureSet(45);
   sharedMaterials = {
-    wood: new THREE.MeshStandardMaterial({ color: 0x7a4e28, roughness: 0.85 }),
-    woodDark: new THREE.MeshStandardMaterial({ color: 0x5a3819, roughness: 0.9 }),
-    rock: new THREE.MeshStandardMaterial({ color: 0x80837c, roughness: 0.95 }),
-    mud: new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1, metalness: 0 }),
-    mudWet: new THREE.MeshStandardMaterial({ color: 0x5a4328, roughness: 0.4, metalness: 0.1 }),
+    wood: new THREE.MeshStandardMaterial({ color: 0x7a4e28, roughness: 0.85, map: wood.map, normalMap: wood.normalMap }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x5a3819, roughness: 0.9, map: woodDark.map, normalMap: woodDark.normalMap }),
+    rock: new THREE.MeshStandardMaterial({ color: 0x80837c, roughness: 0.95, map: rock.map, normalMap: rock.normalMap, roughnessMap: rock.roughnessMap }),
+    mud: new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1, metalness: 0, map: mud.map }),
+    mudWet: new THREE.MeshStandardMaterial({ color: 0x5a4328, roughness: 0.35, metalness: 0.1, map: mud.map }),
     leaf: new THREE.MeshStandardMaterial({ color: 0x3f8f3f, roughness: 0.85, side: THREE.DoubleSide }),
-    branchWood: new THREE.MeshStandardMaterial({ color: 0x4a3016, roughness: 0.9 }),
+    branchWood: new THREE.MeshStandardMaterial({ color: 0x4a3016, roughness: 0.9, map: branch.map, normalMap: branch.normalMap }),
     warn: new THREE.MeshStandardMaterial({ color: 0xd6b23a, roughness: 0.7 }),
   };
   return sharedMaterials;

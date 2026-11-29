@@ -1,13 +1,18 @@
 // Coin spawning, rotation animation, collection and pooling.
 import * as THREE from 'three';
 import { LANE_X, SEGMENT_LENGTH, VISIBLE_SEGMENTS } from './config.js';
+import { buildCoinTextureSet } from './textures.js';
 
 let coinGeo, coinMat, coinMatRim;
 function materials() {
   if (!coinGeo) {
+    const tex = buildCoinTextureSet(7);
     coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 16);
-    coinMat = new THREE.MeshStandardMaterial({ color: 0xffd34d, metalness: 0.6, roughness: 0.25, emissive: 0x5a3e00, emissiveIntensity: 0.15 });
-    coinMatRim = new THREE.MeshStandardMaterial({ color: 0xffb800, metalness: 0.7, roughness: 0.2 });
+    coinMat = new THREE.MeshStandardMaterial({
+      color: 0xffd34d, metalness: 0.75, roughness: 0.3, emissive: 0x5a3e00, emissiveIntensity: 0.15,
+      map: tex.map, roughnessMap: tex.roughnessMap,
+    });
+    coinMatRim = new THREE.MeshStandardMaterial({ color: 0xffb800, metalness: 0.8, roughness: 0.2 });
   }
   return { coinGeo, coinMat, coinMatRim };
 }

@@ -6,12 +6,13 @@ import { CoinManager } from './coins.js';
 import { UI } from './ui.js';
 import { AudioManager } from './audio.js';
 import { STORAGE_KEY, LEVELS } from './config.js';
+import { getQuality } from './quality.js';
 
 // ---------------------------------------------------------------------------
 // Save data
 // ---------------------------------------------------------------------------
 function defaultSave() {
-  return { best: 0, coins: 0, unlockedLevels: 1, music: true, sfx: true, volume: 70 };
+  return { best: 0, coins: 0, unlockedLevels: 1, music: true, sfx: true, volume: 70, graphics: 'medium' };
 }
 function loadSave() {
   try {
@@ -26,6 +27,7 @@ function loadSave() {
       music: parsed.music !== false,
       sfx: parsed.sfx !== false,
       volume: typeof parsed.volume === 'number' ? parsed.volume : d.volume,
+      graphics: ['low', 'medium', 'high'].includes(parsed.graphics) ? parsed.graphics : d.graphics,
     };
   } catch (e) {
     return defaultSave();
@@ -38,17 +40,108 @@ function writeSave(save) {
 const save = loadSave();
 
 // ---------------------------------------------------------------------------
+// Optional post-processing / environment addons, loaded defensively.
+// These all come from three.js's own examples/jsm folder via the same CDN
+// already used for the engine itself — nothing new is downloaded from
+// elsewhere. They're loaded dynamically (rather than static top-of-file
+// imports) so that if one of these addon paths ever doesn't resolve for a
+// given three.js build, the game still boots and runs on plain rendering
+// instead of the whole module failing to load.
+// ---------------------------------------------------------------------------
+let EffectComposer = null, RenderPass = null, UnrealBloomPass = null,
+  SSAOPass = null, OutputPass = null, RoomEnvironment = null;
+let postFXAvailable = false;
+try {
+  const [composerMod, renderMod, bloomMod, ssaoMod, outputMod, envMod] = await Promise.all([
+    import('three/addons/postprocessing/EffectComposer.js'),
+    import('three/addons/postprocessing/RenderPass.js'),
+    import('three/addons/postprocessing/UnrealBloomPass.js'),
+    import('three/addons/postprocessing/SSAOPass.js'),
+    import('three/addons/postprocessing/OutputPass.js'),
+    import('three/addons/environments/RoomEnvironment.js'),
+  ]);
+  EffectComposer = composerMod.EffectComposer;
+  RenderPass = renderMod.RenderPass;
+  UnrealBloomPass = bloomMod.UnrealBloomPass;
+  SSAOPass = ssaoMod.SSAOPass;
+  OutputPass = outputMod.OutputPass;
+  RoomEnvironment = envMod.RoomEnvironment;
+  postFXAvailable = !!(EffectComposer && RenderPass && UnrealBloomPass && SSAOPass && OutputPass && RoomEnvironment);
+} catch (e) {
+  console.warn('Post-processing addons unavailable, falling back to plain rendering:', e);
+  postFXAvailable = false;
+}
+
+// ---------------------------------------------------------------------------
 // Renderer / scene / camera
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// ACES filmic response + a touch of exposure for a warmer, less "flat-shaded"
+// look — this and the environment map below cost nothing extra at runtime
+// (no textures downloaded), they just change how existing lights/materials
+// are tonemapped and lit.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 300);
+
+// A generic procedurally-rendered "room" environment map, generated once on
+// the GPU via PMREMGenerator — gives every MeshStandardMaterial soft,
+// plausible reflections/highlights (coins, wet mud, water, eyes) without any
+// downloaded HDRI or texture file. Falls back to no environment map (lights
+// alone still shade everything correctly) if the addon didn't load.
+if (RoomEnvironment) {
+  const pmremGen = new THREE.PMREMGenerator(renderer);
+  const envRenderTarget = pmremGen.fromScene(new RoomEnvironment(), 0.04);
+  scene.environment = envRenderTarget.texture;
+  pmremGen.dispose();
+}
+
+let quality = getQuality(save.graphics);
+renderer.shadowMap.enabled = quality.shadows;
+let composer = null;
+let ssaoPass = null;
+
+function buildComposer() {
+  composer?.dispose?.();
+  composer = null; ssaoPass = null;
+  if (!quality.postFX || !postFXAvailable) return;
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  if (quality.ssao) {
+    ssaoPass = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
+    ssaoPass.kernelRadius = 6;
+    ssaoPass.minDistance = 0.001;
+    ssaoPass.maxDistance = 0.12;
+    composer.addPass(ssaoPass);
+  }
+  if (quality.bloom) {
+    const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.6, 0.86);
+    composer.addPass(bloom);
+  }
+  composer.addPass(new OutputPass());
+}
+
+function applyQuality(name) {
+  save.graphics = name;
+  quality = getQuality(name);
+  renderer.shadowMap.enabled = quality.shadows;
+  if (world.sun) {
+    world.sun.castShadow = quality.shadows;
+    world.sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
+    world.sun.shadow.map?.dispose();
+    world.sun.shadow.map = null;
+  }
+  world.setQuality(name);
+  buildComposer();
+  resize();
+  writeSave(save);
+  ui.setGraphicsQuality(name);
+}
 
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
@@ -57,9 +150,13 @@ function resize() {
   camera.updateProjectionMatrix();
   // scale back render resolution on small/low-power mobile for performance
   const isSmall = Math.min(w, h) < 500;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isSmall ? 1.5 : 2));
+  const cap = isSmall ? Math.min(quality.pixelRatioCap, 1.5) : quality.pixelRatioCap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap));
+  composer?.setSize?.(w, h);
+  ssaoPass?.setSize?.(w, h);
 }
 window.addEventListener('resize', resize);
+buildComposer();
 resize();
 
 // ---------------------------------------------------------------------------
@@ -71,7 +168,7 @@ audio.musicOn = save.music;
 audio.sfxOn = save.sfx;
 audio.volume = save.volume / 100;
 
-const world = new World(scene);
+const world = new World(scene, save.graphics);
 const player = new Player(scene);
 const coinManager = new CoinManager(scene);
 const obstacleManager = new ObstacleManager(scene, (freeLanes, z) => {
@@ -260,6 +357,9 @@ ui.el.volumeSlider.addEventListener('input', (e) => {
   save.volume = Number(e.target.value); audio.setVolume(save.volume / 100); writeSave(save);
 });
 
+ui.setGraphicsQuality(save.graphics);
+ui.onGraphicsChange((name) => applyQuality(name));
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === STATE.PLAYING) togglePause();
 });
@@ -322,7 +422,7 @@ function animate() {
       player.advance(distance);
       player.update(delta, speedFactor());
 
-      world.update(distance);
+      world.update(distance, delta);
       obstacleManager.update(distance);
       coinManager.update(delta, distance);
 
@@ -359,7 +459,8 @@ function animate() {
     updateChaseCamera(0);
   }
 
-  renderer.render(scene, camera);
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
 }
 
 // ---------------------------------------------------------------------------

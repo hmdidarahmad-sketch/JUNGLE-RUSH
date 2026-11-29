@@ -17,6 +17,7 @@
 <body>
 
   <canvas id="game-canvas"></canvas>
+  <div id="vignette-overlay"></div>
 
   <!-- MAIN MENU -->
   <div id="main-menu" class="overlay">
@@ -76,6 +77,14 @@
       <div class="setting-row">
         <span>Volume</span>
         <input type="range" id="volume-slider" min="0" max="100" value="70">
+      </div>
+      <div class="setting-row setting-row-graphics">
+        <span>Graphics</span>
+        <div id="graphics-group" class="segmented">
+          <button type="button" class="segmented-btn" data-quality="low">Low</button>
+          <button type="button" class="segmented-btn" data-quality="medium">Medium</button>
+          <button type="button" class="segmented-btn" data-quality="high">High</button>
+        </div>
       </div>
 
       <button id="btn-settings-back" class="btn btn-secondary">BACK</button>

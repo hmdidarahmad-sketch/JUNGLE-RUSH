@@ -2,23 +2,42 @@
 // lane movement, jump, slide, and a natural running gait.
 import * as THREE from 'three';
 import { LANE_X, LANE_SWITCH_TIME, JUMP_DURATION, JUMP_HEIGHT, SLIDE_DURATION } from './config.js';
+import { buildClothTextureSet, buildSkinTextureSet, buildWoodTextureSet } from './textures.js';
+
+// Built once and reused — the game only ever creates one Player, but caching
+// here keeps the pattern consistent with world.js/obstacles.js and makes a
+// future second-character case (e.g. a ghost racer) cheap.
+let cachedSets = null;
+function characterTextureSets() {
+  if (cachedSets) return cachedSets;
+  cachedSets = {
+    skin: buildSkinTextureSet(1, [217, 160, 102]),
+    shirt: buildClothTextureSet(2, [63, 107, 58], [40, 70, 36]),
+    shirtDark: buildClothTextureSet(3, [47, 85, 48], [28, 55, 30]),
+    pants: buildClothTextureSet(4, [74, 58, 40], [48, 38, 26]),
+    leather: buildWoodTextureSet(6, false), // reused as a generic worn-leather grain
+    scarf: buildClothTextureSet(5, [181, 84, 46], [120, 55, 30]),
+  };
+  return cachedSets;
+}
 
 function buildCharacter() {
   const group = new THREE.Group();
+  const tex = characterTextureSets();
 
-  const skin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.75 });
-  const shirt = new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.7 });
-  const shirtDark = new THREE.MeshStandardMaterial({ color: 0x2f5530, roughness: 0.75 });
-  const pants = new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 0.8 });
-  const hatMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.65 });
-  const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.8 });
-  const bagMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.85 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2c2117, roughness: 0.75 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.75, map: tex.skin.map, roughnessMap: tex.skin.roughnessMap });
+  const shirt = new THREE.MeshStandardMaterial({ color: 0x3f6b3a, roughness: 0.7, map: tex.shirt.map, roughnessMap: tex.shirt.roughnessMap });
+  const shirtDark = new THREE.MeshStandardMaterial({ color: 0x2f5530, roughness: 0.75, map: tex.shirtDark.map, roughnessMap: tex.shirtDark.roughnessMap });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 0.8, map: tex.pants.map, roughnessMap: tex.pants.roughnessMap });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.65, map: tex.leather.map, normalMap: tex.leather.normalMap });
+  const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.8, map: tex.leather.map, normalMap: tex.leather.normalMap });
+  const bagMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.85, map: tex.leather.map, normalMap: tex.leather.normalMap });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2c2117, roughness: 0.75, map: tex.leather.map, normalMap: tex.leather.normalMap });
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x24170c, roughness: 0.4 });
   const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.8 });
-  const beltMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.7 });
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.7, map: tex.leather.map, normalMap: tex.leather.normalMap });
   const buckleMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.6, roughness: 0.3 });
-  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xb5542e, roughness: 0.75 });
+  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xb5542e, roughness: 0.75, map: tex.scarf.map, roughnessMap: tex.scarf.roughnessMap });
 
   const root = new THREE.Group();
   group.add(root);

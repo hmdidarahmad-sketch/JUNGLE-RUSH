@@ -47,6 +47,19 @@ html, body {
   z-index: 5;
 }
 
+/* Cheap, zero-GPU-cost cinematic touch: a soft dark vignette + faint warm
+   grade over the canvas. Pure CSS, sits above the canvas, below the UI. */
+#vignette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(4,10,6,0.45) 100%),
+    linear-gradient(180deg, rgba(255,214,140,0.05), rgba(0,0,0,0) 30%, rgba(0,0,0,0) 70%, rgba(10,20,10,0.12));
+  mix-blend-mode: normal;
+}
+
 .hidden { display: none !important; }
 
 /* ---------- Overlays ---------- */
@@ -196,6 +209,34 @@ html, body {
 #volume-slider {
   width: 140px;
   accent-color: var(--leaf-bright);
+}
+
+.setting-row-graphics { align-items: center; }
+.segmented {
+  display: flex;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid var(--panel-border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+.segmented-btn {
+  border: none;
+  background: transparent;
+  color: var(--cream);
+  opacity: 0.6;
+  font-family: 'Nunito', sans-serif;
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.segmented-btn.active {
+  background: var(--leaf);
+  color: #0d2b14;
+  opacity: 1;
 }
 
 .new-best {
