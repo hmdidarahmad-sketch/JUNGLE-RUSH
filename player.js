@@ -5,6 +5,34 @@ import { LANE_X, LANE_SWITCH_TIME, JUMP_DURATION, JUMP_HEIGHT, SLIDE_DURATION } 
 import { buildClothTextureSet, buildSkinTextureSet, buildWoodTextureSet } from './textures.js';
 import { loadRealCharacter } from './characterFBX.js';
 
+// Tiny on-screen self-diagnostic badge: whether the real FBX character ended
+// up active is otherwise only visible in the browser console, which most
+// players (especially on a phone) never open. This shows a small,
+// non-interactive label in the corner for a few seconds on load so it can be
+// confirmed just by looking at the screen — e.g. after re-uploading the
+// assets/character/ folder, this is the fastest way to tell whether it
+// actually took effect without needing devtools.
+function showCharacterModeBadge(text, color) {
+  try {
+    let el = document.getElementById('character-mode-badge');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'character-mode-badge';
+      el.style.cssText = `
+        position:fixed; left:10px; bottom:10px; z-index:9999;
+        font: 12px/1.4 system-ui, sans-serif; color:#fff; background:rgba(0,0,0,0.55);
+        padding:4px 9px; border-radius:6px; pointer-events:none; transition:opacity 0.6s;
+      `;
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.borderLeft = `4px solid ${color}`;
+    el.style.opacity = '1';
+    clearTimeout(el._hideTimer);
+    el._hideTimer = setTimeout(() => { el.style.opacity = '0'; }, 6000);
+  } catch (e) { /* non-essential UI, never let this break the game */ }
+}
+
 // Built once and reused — the game only ever creates one Player, but caching
 // here keeps the pattern consistent with world.js/obstacles.js and makes a
 // future second-character case (e.g. a ghost racer) cheap.
@@ -261,11 +289,14 @@ export class Player {
       this.parts.root.visible = false;
       this.mesh.add(real.model);
       this.useReal = true;
+      console.info('[player] real FBX character loaded and active (run/jump/slide).');
+      showCharacterModeBadge('3D Character: ON (FBX)', '#2e7d32');
     } catch (err) {
       // Expected in any environment without access to the three.js CDN, and
       // also the deliberate fallback path for an incompatible rig — the
       // procedural character (already visible) simply remains in use.
       console.warn('[player] real FBX character unavailable, using procedural character:', err && err.message ? err.message : err);
+      showCharacterModeBadge('3D Character: OFF (check assets/character/*.fbx)', '#8a4b1f');
     }
   }
 

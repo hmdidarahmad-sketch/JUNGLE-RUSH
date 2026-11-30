@@ -4,7 +4,7 @@ export const LANE_COUNT = LANE_X.length;
 
 export const SEGMENT_LENGTH = 40;
 export const VISIBLE_SEGMENTS = 7;     // segments kept alive ahead/behind the player
-export const GROUND_WIDTH = 16;        // total width of a ground tile (grass + path)
+export const GROUND_WIDTH = 40;        // total width of a ground tile (grass + path) — wide so the jungle reads as dense out to the horizon instead of stopping abruptly at a visible edge
 export const PATH_WIDTH = 7.5;         // width of the running path itself
 
 export const BASE_SPEED = 9.0;         // units/sec forward speed at game start

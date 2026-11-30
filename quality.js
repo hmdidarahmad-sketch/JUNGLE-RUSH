@@ -11,12 +11,14 @@ export const QUALITY_PRESETS = {
     postFX: false,
     bloom: false,
     ssao: false,
-    waterEnabled: false,
+    waterEnabled: true,
     godraysEnabled: false,
     leafCardsPerCanopy: 3,
     fernBlades: 3,
     rockClusterMax: 2,
     fogFar: 0.42,
+    decorDensity: 0.7,
+    backdropTreeCount: 10,
   },
   medium: {
     label: 'Medium',
@@ -32,6 +34,8 @@ export const QUALITY_PRESETS = {
     fernBlades: 5,
     rockClusterMax: 3,
     fogFar: 0.5,
+    decorDensity: 1.0,
+    backdropTreeCount: 18,
   },
   high: {
     label: 'High',
@@ -47,6 +51,8 @@ export const QUALITY_PRESETS = {
     fernBlades: 7,
     rockClusterMax: 4,
     fogFar: 0.58,
+    decorDensity: 1.3,
+    backdropTreeCount: 26,
   },
 };
 

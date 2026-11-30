@@ -121,7 +121,12 @@ function initRealFoliage() {
 // now paired with a derived normal/roughness map for real surface shading) ----------
 
 function buildGroundTexture() {
-  const w = 512, h = 1024;
+  // Canvas width is scaled up from the original 512 because GROUND_WIDTH grew
+  // (16 -> 40, for the denser backdrop forest below) — keeping the canvas at
+  // 512 would have stretched the same pixel detail across a much wider strip
+  // and made the actual dirt path look blurrier than before despite the path
+  // itself (PATH_WIDTH) being unchanged.
+  const w = 896, h = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext('2d');
@@ -132,7 +137,7 @@ function buildGroundTexture() {
   ctx.fillStyle = grassGrad;
   ctx.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 15750; i++) {
     const x = Math.random() * w;
     const y = Math.random() * h;
     const shade = Math.random();
@@ -172,7 +177,7 @@ function buildGroundTexture() {
   ctx.fillStyle = dirtGrad;
   ctx.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < 2200; i++) {
+  for (let i = 0; i < 3850; i++) {
     const x = pathLeft + Math.random() * pathPxWidth;
     const y = Math.random() * h;
     ctx.fillStyle = Math.random() > 0.5
@@ -195,16 +200,50 @@ function buildGroundTexture() {
   // a few puddle/wet-sheen patches — these get a glossier roughness-map value
   // below so they actually catch a highlight instead of just being painted on
   const puddles = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 9; i++) {
     const px = pathLeft + Math.random() * pathPxWidth;
     const py = Math.random() * h;
-    const pr = 14 + Math.random() * 26;
+    const pr = 14 + Math.random() * 30;
     puddles.push([px, py, pr]);
     const pg = ctx.createRadialGradient(px, py, 0, px, py, pr);
     pg.addColorStop(0, 'rgba(70,55,35,0.55)');
     pg.addColorStop(1, 'rgba(70,55,35,0)');
     ctx.fillStyle = pg;
     ctx.beginPath(); ctx.ellipse(px, py, pr, pr * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // "broken trail" detail: dry branching crack lines in the hard-packed dirt,
+  // plus a few exposed tree-root ridges crossing the path — this is what
+  // turns a flat clean dirt strip into a worn, damaged jungle trail
+  ctx.strokeStyle = 'rgba(40,24,10,0.5)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 10; i++) {
+    let x = pathLeft + Math.random() * pathPxWidth;
+    let y = Math.random() * h;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    const branches = 3 + Math.floor(Math.random() * 3);
+    for (let b = 0; b < branches; b++) {
+      x += (Math.random() - 0.5) * 36;
+      y += (Math.random() - 0.5) * 36;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    const ry = Math.random() * h;
+    const rootGrad = ctx.createLinearGradient(pathLeft, ry, pathLeft + pathPxWidth, ry);
+    rootGrad.addColorStop(0, 'rgba(90,62,32,0)');
+    rootGrad.addColorStop(0.5, 'rgba(120,88,52,0.55)');
+    rootGrad.addColorStop(1, 'rgba(90,62,32,0)');
+    ctx.strokeStyle = rootGrad;
+    ctx.lineWidth = 5 + Math.random() * 4;
+    ctx.beginPath();
+    ctx.moveTo(pathLeft - 4, ry);
+    const midX = pathLeft + pathPxWidth * (0.3 + Math.random() * 0.4);
+    const midY = ry + (Math.random() - 0.5) * 30;
+    ctx.quadraticCurveTo(midX, midY, pathLeft + pathPxWidth + 4, ry + (Math.random() - 0.5) * 20);
+    ctx.stroke();
   }
 
   ctx.restore();
@@ -487,7 +526,7 @@ function makeStreamFeature(rng, quality) {
     group.add(bank);
   }
 
-  if (quality.waterEnabled && rng() > 0.4) {
+  if (quality.waterEnabled && rng() > 0.2) {
     // small wooden footbridge across it
     const bridge = new THREE.Group();
     const deckGeo = new THREE.BoxGeometry(1.9, 0.08, 1.3);
@@ -528,6 +567,68 @@ function makeSunbeam(rng) {
   return sprite;
 }
 
+// ---------- Distant backdrop forest (InstancedMesh) ----------
+// The near-zone decorations above (makeTree/makeRockCluster/makeFern) only
+// cover the strip right next to the path; without something filling the rest
+// of the now-much-wider ground apron out to the horizon, the jungle reads as
+// a thin row of trees with empty space behind it. This adds a second, much
+// cheaper layer: two InstancedMesh draw calls per segment (one for trunks,
+// one for canopies — simple low-poly cylinder+cone, no textures, no
+// per-instance geometry) covering the outer band all the way to the new
+// ground edge. This is exactly the "Instancing for repeated trees" + "lighter
+// distant-tree models" mobile-performance guidance from the brief: visual
+// density at near-zero extra draw-call cost, and its instance count is
+// capped per graphics-quality tier (see quality.js backdropTreeCount).
+const MAX_BACKDROP_TREES = 26; // matches the 'high' quality preset; lower tiers just use fewer of the allocated instances
+let backdropTrunkGeo = null, backdropCanopyGeo = null, backdropTrunkMat = null, backdropCanopyMat = null;
+const BACKDROP_CANOPY_HUES = [0x3d7a3a, 0x356b35, 0x4a8a42, 0x316030];
+
+function initBackdropForest() {
+  if (backdropTrunkGeo) return;
+  backdropTrunkGeo = new THREE.CylinderGeometry(0.09, 0.16, 2.6, 5);
+  backdropTrunkGeo.translate(0, 1.3, 0);
+  backdropCanopyGeo = new THREE.ConeGeometry(1.05, 3.1, 6);
+  backdropCanopyGeo.translate(0, 2.6 + 3.1 * 0.42, 0);
+  backdropTrunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 });
+  backdropCanopyMat = new THREE.MeshStandardMaterial({ color: 0x3d7a3a, roughness: 0.95 });
+}
+
+function makeBackdropForest() {
+  initBackdropForest();
+  const trunks = new THREE.InstancedMesh(backdropTrunkGeo, backdropTrunkMat, MAX_BACKDROP_TREES);
+  const canopies = new THREE.InstancedMesh(backdropCanopyGeo, backdropCanopyMat, MAX_BACKDROP_TREES);
+  trunks.castShadow = false; trunks.receiveShadow = false;
+  canopies.castShadow = false; canopies.receiveShadow = false;
+  trunks.count = 0; canopies.count = 0; // populate() sets the real count each time
+  return { trunks, canopies };
+}
+
+function updateBackdropForest(forest, rng, quality, sideMargin) {
+  const n = Math.min(MAX_BACKDROP_TREES, quality.backdropTreeCount);
+  const innerEdge = sideMargin * 0.55;
+  const outerEdge = sideMargin * 0.99;
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const side = rng() > 0.5 ? 1 : -1;
+    const x = side * (innerEdge + rng() * (outerEdge - innerEdge));
+    const z = -SEGMENT_LENGTH / 2 + rng() * SEGMENT_LENGTH;
+    const scale = 0.8 + rng() * 0.7;
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
+    m.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(scale, scale, scale));
+    forest.trunks.setMatrixAt(i, m);
+    forest.canopies.setMatrixAt(i, m);
+    col.setHex(BACKDROP_CANOPY_HUES[Math.floor(rng() * BACKDROP_CANOPY_HUES.length)]);
+    forest.canopies.setColorAt(i, col);
+  }
+  forest.trunks.count = n;
+  forest.canopies.count = n;
+  forest.trunks.instanceMatrix.needsUpdate = true;
+  forest.canopies.instanceMatrix.needsUpdate = true;
+  if (forest.canopies.instanceColor) forest.canopies.instanceColor.needsUpdate = true;
+}
+
 // simple deterministic PRNG so segment decoration is stable per index
 function mulberry32(seed) {
   return function () {
@@ -553,6 +654,8 @@ class Segment {
     this.group.add(this.groundMesh);
     this.decor = new THREE.Group();
     this.group.add(this.decor);
+    this.backdrop = makeBackdropForest();
+    this.group.add(this.backdrop.trunks, this.backdrop.canopies);
     this.swaying = []; // { obj, phase, speed, kind } refreshed each populate()
   }
 
@@ -572,10 +675,12 @@ class Segment {
 
     const rng = mulberry32(index * 97 + 13);
     const sideMargin = (GROUND_WIDTH - PATH_WIDTH) / 2;
-    const count = 5 + Math.floor(rng() * 4);
+    updateBackdropForest(this.backdrop, rng, quality, sideMargin);
+    const density = quality.decorDensity ?? 1;
+    const count = Math.round((12 + rng() * 8) * density);
     for (let i = 0; i < count; i++) {
       const side = rng() > 0.5 ? 1 : -1;
-      const edgeX = (PATH_WIDTH / 2 + 0.6) + rng() * (sideMargin - 1.0);
+      const edgeX = (PATH_WIDTH / 2 + 0.6) + rng() * (sideMargin * 0.55 - 1.0);
       const x = side * edgeX;
       const z = -SEGMENT_LENGTH / 2 + rng() * SEGMENT_LENGTH;
       const roll = rng();
@@ -609,7 +714,7 @@ class Segment {
     }
 
     // occasional side stream + bridge, kept well clear of the running lanes
-    if (quality.waterEnabled && rng() > 0.72) {
+    if (quality.waterEnabled && rng() > 0.5) {
       const side = rng() > 0.5 ? 1 : -1;
       const stream = makeStreamFeature(rng, quality);
       stream.rotation.y = Math.PI / 2;
