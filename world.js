@@ -73,6 +73,50 @@ let trunkMaterials, leafMaterials, rockMaterial, grassMaterial, vineMaterial;
 let plankMaterial, plankDarkMaterial, waterNormalTex, glowTexture;
 let leafGeoTemplates = []; // a few pre-built leaf-card geometry layouts, reused via merge
 
+// ---------- Real-photo foliage (user-provided Poly Haven-style shrub /
+// dandelion / weed texture packs). Only the .blend mesh in those packs is
+// unusable here (Three.js cannot load .blend and this sandbox has no
+// Blender/converter available — see README "Asset Inventory"), but each
+// pack's diffuse+alpha photo was cut into individual leaf/flower sprites
+// (scripted crop from the supplied 4K sheets, downscaled — see
+// assets/foliage/) and is used exactly like the existing procedural
+// leaf-card billboards: a flat alpha-cutout plane. This is purely additive —
+// it never replaces makeTree/makeFern/makeRockCluster, it only adds a few
+// more billboard varieties alongside them, and a missing/failed texture file
+// just leaves that one card blank (TextureLoader fails async, never throws),
+// so it can never crash the game or block any other asset from loading. ----------
+const REAL_FOLIAGE_SPRITES = [
+  { file: 'shrub_leaf_2.png', aspect: 0.3359, kind: 'leaf' },
+  { file: 'shrub_leaf_3.png', aspect: 0.4516, kind: 'leaf' },
+  { file: 'shrub_leaf_4.png', aspect: 0.4516, kind: 'leaf' },
+  { file: 'shrub_leaf_5.png', aspect: 0.2719, kind: 'leaf' },
+  { file: 'shrub_leaf_6.png', aspect: 0.4203, kind: 'leaf' },
+  { file: 'dandelion_leaf_2.png', aspect: 0.8953, kind: 'flower' },
+  { file: 'dandelion_leaf_3.png', aspect: 0.8187, kind: 'flower' },
+  { file: 'dandelion_leaf_6.png', aspect: 0.6094, kind: 'flower' },
+  { file: 'weed_leaf_2.png', aspect: 2.7706, kind: 'lowleaf' },
+];
+let realFoliageMaterials = null; // lazily built, one MeshStandardMaterial per sprite (shares its own baked-alpha texture)
+
+function initRealFoliage() {
+  if (realFoliageMaterials) return realFoliageMaterials;
+  const loader = new THREE.TextureLoader();
+  realFoliageMaterials = REAL_FOLIAGE_SPRITES.map((sprite) => {
+    const map = loader.load(
+      `./assets/foliage/${sprite.file}`,
+      undefined,
+      undefined,
+      () => console.warn(`[world] real foliage texture missing/failed to load, that card renders blank: assets/foliage/${sprite.file}`)
+    );
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({
+      map, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide, roughness: 0.92,
+    });
+  });
+  return realFoliageMaterials;
+}
+
 // ---------- Procedural ground texture (color unchanged from original look,
 // now paired with a derived normal/roughness map for real surface shading) ----------
 
@@ -357,12 +401,59 @@ function makeFern(rng, quality) {
   return group;
 }
 
+// a small upright cluster of real-photo shrub/dandelion/weed cards, built
+// the same way as makeFern (billboards fanned around a center point) so it
+// slots into the same sway animation and density scaling
+function makeRealFoliageCluster(rng, quality) {
+  const materials = initRealFoliage();
+  const group = new THREE.Group();
+  const spriteIdx = Math.floor(rng() * REAL_FOLIAGE_SPRITES.length);
+  const sprite = REAL_FOLIAGE_SPRITES[spriteIdx];
+  const mat = materials[spriteIdx];
+  const cardCount = Math.max(1, Math.min(3, Math.round(quality.fernBlades / 2)));
+  const h = sprite.kind === 'flower' ? 0.3 + rng() * 0.2 : 0.4 + rng() * 0.45;
+  const w = h * sprite.aspect;
+  for (let i = 0; i < cardCount; i++) {
+    const geo = new THREE.PlaneGeometry(w, h);
+    geo.translate(0, h / 2, 0);
+    const mesh = new THREE.Mesh(geo, mat);
+    const angle = (i / cardCount) * Math.PI * 2 + rng() * 0.6;
+    mesh.position.set(Math.cos(angle) * 0.1, 0, Math.sin(angle) * 0.1);
+    mesh.rotation.y = angle;
+    mesh.rotation.x = (rng() - 0.5) * 0.12;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  group.userData.isFern = true; // reuses the procedural ferns' gentle wind-sway handling
+  group.userData.swayPhase = rng() * Math.PI * 2;
+  return group;
+}
+
 // a flat alpha-cutout leaf decal scattered on the ground
 function makeLeafDecal(rng) {
   const mat = leafMaterials[Math.floor(rng() * leafMaterials.length)];
   const geo = new THREE.PlaneGeometry(0.3 + rng() * 0.25, 0.3 + rng() * 0.25);
   geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.rotation.y = rng() * Math.PI * 2;
+  mesh.position.y = 0.012;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// ground-lying decal cut from a real photographed leaf, laid flat — mixed in
+// with the procedural leaf decals above for extra natural variety
+function makeRealLeafDecal(rng) {
+  const materials = initRealFoliage();
+  const leafSprites = REAL_FOLIAGE_SPRITES
+    .map((s, i) => ({ s, i }))
+    .filter((e) => e.s.kind === 'leaf');
+  const pick = leafSprites[Math.floor(rng() * leafSprites.length)];
+  const h = 0.22 + rng() * 0.18;
+  const w = h * pick.s.aspect;
+  const geo = new THREE.PlaneGeometry(w, h);
+  geo.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(geo, materials[pick.i]);
   mesh.rotation.y = rng() * Math.PI * 2;
   mesh.position.y = 0.012;
   mesh.receiveShadow = true;
@@ -490,8 +581,9 @@ class Segment {
       const roll = rng();
       let deco;
       if (roll < 0.5) deco = makeTree(rng, quality);
-      else if (roll < 0.75) deco = makeRockCluster(rng, 0.8 + rng() * 0.8, quality);
-      else deco = makeFern(rng, quality);
+      else if (roll < 0.72) deco = makeRockCluster(rng, 0.8 + rng() * 0.8, quality);
+      else if (roll < 0.88) deco = makeFern(rng, quality);
+      else deco = makeRealFoliageCluster(rng, quality);
       deco.position.set(x, 0, z);
       deco.rotation.y = rng() * Math.PI * 2;
       this.decor.add(deco);
@@ -511,7 +603,7 @@ class Segment {
       const side = rng() > 0.5 ? 1 : -1;
       const x = side * (PATH_WIDTH / 2 - 0.3 + rng() * 1.2);
       const z = -SEGMENT_LENGTH / 2 + rng() * SEGMENT_LENGTH;
-      const decal = makeLeafDecal(rng);
+      const decal = rng() > 0.6 ? makeRealLeafDecal(rng) : makeLeafDecal(rng);
       decal.position.x = x; decal.position.z = z;
       this.decor.add(decal);
     }

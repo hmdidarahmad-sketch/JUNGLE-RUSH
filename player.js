@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LANE_X, LANE_SWITCH_TIME, JUMP_DURATION, JUMP_HEIGHT, SLIDE_DURATION } from './config.js';
 import { buildClothTextureSet, buildSkinTextureSet, buildWoodTextureSet } from './textures.js';
+import { loadRealCharacter } from './characterFBX.js';
 
 // Built once and reused — the game only ever creates one Player, but caching
 // here keeps the pattern consistent with world.js/obstacles.js and makes a
@@ -239,6 +240,33 @@ export class Player {
 
     this.mesh.position.set(LANE_X[1], 0, 0);
     this.worldZ = 0;
+
+    // Optional real-character upgrade (user-provided Mixamo FBX assets). This
+    // never blocks or alters the procedural character above, which stays
+    // fully active as the fallback: if this fails for any reason (no network
+    // to the three.js addon CDN, a bad file, an incompatible rig), useReal
+    // simply stays false forever and nothing about existing gameplay changes.
+    this.useReal = false;
+    this.real = null;
+    this._wantState = 'run';
+    this._tryUpgradeToRealCharacter();
+  }
+
+  async _tryUpgradeToRealCharacter() {
+    try {
+      const real = await loadRealCharacter();
+      const tex = characterTextureSets();
+      real.applyClothTexture(tex.shirt.map, tex.shirt.roughnessMap);
+      this.real = real;
+      this.parts.root.visible = false;
+      this.mesh.add(real.model);
+      this.useReal = true;
+    } catch (err) {
+      // Expected in any environment without access to the three.js CDN, and
+      // also the deliberate fallback path for an incompatible rig — the
+      // procedural character (already visible) simply remains in use.
+      console.warn('[player] real FBX character unavailable, using procedural character:', err && err.message ? err.message : err);
+    }
   }
 
   reset() {
@@ -252,6 +280,13 @@ export class Player {
     this.parts.root.rotation.set(0, 0, 0);
     this.parts.root.position.set(0, 0, 0);
     this.mesh.rotation.z = 0;
+    if (this.useReal && this.real) {
+      this.real.model.rotation.set(0, 0, 0);
+      this._wantState = 'run';
+      this.real.actions.run.reset().play();
+      this.real.actions.jump.stop();
+      this.real.actions.slide.stop();
+    }
   }
 
   // used on the main menu / level-select screens: character stands facing the
@@ -263,6 +298,7 @@ export class Player {
     this.mesh.scale.set(1, 1, 1);
     this.parts.root.rotation.set(0, Math.PI, 0); // face the camera
     this.mesh.rotation.z = 0;
+    if (this.useReal && this.real) this.real.model.rotation.set(0, Math.PI, 0);
   }
 
   moveLeft() {
@@ -303,7 +339,8 @@ export class Player {
   updateDeath(delta) {
     this.deathT = Math.min(1, (this.deathT || 0) + delta / 0.6);
     const e = this.deathT * this.deathT;
-    this.parts.root.rotation.x = THREE.MathUtils.lerp(this.parts.root.rotation.x, 1.3, e * 0.5);
+    const tiltTarget = this.useReal && this.real ? this.real.model : this.parts.root;
+    tiltTarget.rotation.x = THREE.MathUtils.lerp(tiltTarget.rotation.x, 1.3, e * 0.5);
     this.mesh.rotation.z = THREE.MathUtils.lerp(this.mesh.rotation.z, (Math.random() - 0.5) * 0.3, 0.05);
     this.mesh.position.y = THREE.MathUtils.lerp(this.feetY, 0, e);
   }
@@ -348,17 +385,19 @@ export class Player {
         this.squashT = 1; // trigger a landing squash
       } else {
         this.feetY = Math.sin(this.jumpT * Math.PI) * JUMP_HEIGHT;
-        this.parts.root.rotation.x = -0.22 * Math.sin(this.jumpT * Math.PI);
-        // tuck knees up mid-air for a believable jump shape
-        const tuck = Math.sin(this.jumpT * Math.PI);
-        this.parts.legL.hip.rotation.x = -0.5 * tuck;
-        this.parts.legR.hip.rotation.x = -0.5 * tuck;
-        this.parts.legL.knee.rotation.x = 1.1 * tuck;
-        this.parts.legR.knee.rotation.x = 1.1 * tuck;
-        this.parts.armL.shoulder.rotation.x = -0.6 * tuck;
-        this.parts.armR.shoulder.rotation.x = -0.6 * tuck;
+        if (!this.useReal) {
+          this.parts.root.rotation.x = -0.22 * Math.sin(this.jumpT * Math.PI);
+          // tuck knees up mid-air for a believable jump shape
+          const tuck = Math.sin(this.jumpT * Math.PI);
+          this.parts.legL.hip.rotation.x = -0.5 * tuck;
+          this.parts.legR.hip.rotation.x = -0.5 * tuck;
+          this.parts.legL.knee.rotation.x = 1.1 * tuck;
+          this.parts.legR.knee.rotation.x = 1.1 * tuck;
+          this.parts.armL.shoulder.rotation.x = -0.6 * tuck;
+          this.parts.armR.shoulder.rotation.x = -0.6 * tuck;
+        }
       }
-    } else {
+    } else if (!this.useReal) {
       this.parts.root.rotation.x = THREE.MathUtils.lerp(this.parts.root.rotation.x, 0, 0.25);
     }
 
@@ -367,9 +406,11 @@ export class Player {
       if (this.slideT >= 1) {
         this.state = 'running';
         this.slideT = 0;
-        this.parts.root.rotation.x = 0;
-        this.parts.root.position.y = 0;
-      } else {
+        if (!this.useReal) {
+          this.parts.root.rotation.x = 0;
+          this.parts.root.position.y = 0;
+        }
+      } else if (!this.useReal) {
         const ease = Math.sin(Math.min(this.slideT * 3, 1) * Math.PI / 2);
         const curl = (this.slideT < 0.85 ? ease : (1 - this.slideT) / 0.15);
         this.parts.root.rotation.x = -1.2 * curl;
@@ -386,35 +427,72 @@ export class Player {
       }
     }
 
+    // real-character animation: cross-fade the matching retargeted Mixamo
+    // clip whenever the gameplay state changes, and keep its own clip's
+    // playback speed locked to the exact gameplay-driven duration
+    // (JUMP_DURATION / SLIDE_DURATION) so the pose always stays in sync with
+    // jumpT/slideT — never sync is lost, never a frozen or runaway pose.
+    if (this.useReal && this.real) {
+      const a = this.real.actions;
+      if (this.state === 'jumping' && this._wantState !== 'jump') {
+        this._wantState = 'jump';
+        a.jump.reset();
+        a.jump.timeScale = this.real.durations.jump / JUMP_DURATION;
+        a.jump.play();
+        a.run.crossFadeTo(a.jump, 0.1, false);
+      } else if (this.state === 'sliding' && this._wantState !== 'slide') {
+        this._wantState = 'slide';
+        a.slide.reset();
+        a.slide.timeScale = this.real.durations.slide / SLIDE_DURATION;
+        a.slide.play();
+        a.run.crossFadeTo(a.slide, 0.1, false);
+        a.jump.crossFadeTo(a.slide, 0.1, false);
+      } else if (this.state === 'running' && this._wantState !== 'run') {
+        this._wantState = 'run';
+        a.run.reset();
+        a.run.timeScale = 0.75 + speedFactor * 0.5;
+        a.run.play();
+        a.jump.crossFadeTo(a.run, 0.15, false);
+        a.slide.crossFadeTo(a.run, 0.15, false);
+      } else if (this.state === 'running') {
+        a.run.timeScale = 0.75 + speedFactor * 0.5;
+      }
+      this.real.mixer.update(delta);
+    }
+
     // running gait animation (skipped while sliding, which poses the limbs itself above)
     if (this.state !== 'sliding') {
-      const rightPhase = this.runTime;
-      const leftPhase = this.runTime + Math.PI;
+      if (!this.useReal) {
+        const rightPhase = this.runTime;
+        const leftPhase = this.runTime + Math.PI;
 
-      // legs: hip swing + knee bend (knee flexes during the forward lift, straightens on push-off)
-      this.parts.legR.hip.rotation.x = Math.sin(rightPhase) * 0.85;
-      this.parts.legL.hip.rotation.x = Math.sin(leftPhase) * 0.85;
-      this.parts.legR.knee.rotation.x = Math.max(0, Math.sin(rightPhase + Math.PI * 0.55)) * 1.25;
-      this.parts.legL.knee.rotation.x = Math.max(0, Math.sin(leftPhase + Math.PI * 0.55)) * 1.25;
+        // legs: hip swing + knee bend (knee flexes during the forward lift, straightens on push-off)
+        this.parts.legR.hip.rotation.x = Math.sin(rightPhase) * 0.85;
+        this.parts.legL.hip.rotation.x = Math.sin(leftPhase) * 0.85;
+        this.parts.legR.knee.rotation.x = Math.max(0, Math.sin(rightPhase + Math.PI * 0.55)) * 1.25;
+        this.parts.legL.knee.rotation.x = Math.max(0, Math.sin(leftPhase + Math.PI * 0.55)) * 1.25;
 
-      // arms: opposite-leg swing with elbow flex on the backswing
-      const armRPhase = leftPhase, armLPhase = rightPhase;
-      this.parts.armR.shoulder.rotation.x = Math.sin(armRPhase) * 0.75;
-      this.parts.armL.shoulder.rotation.x = Math.sin(armLPhase) * 0.75;
-      this.parts.armR.elbow.rotation.x = 0.35 + Math.max(0, -Math.sin(armRPhase)) * 0.55;
-      this.parts.armL.elbow.rotation.x = 0.35 + Math.max(0, -Math.sin(armLPhase)) * 0.55;
+        // arms: opposite-leg swing with elbow flex on the backswing
+        const armRPhase = leftPhase, armLPhase = rightPhase;
+        this.parts.armR.shoulder.rotation.x = Math.sin(armRPhase) * 0.75;
+        this.parts.armL.shoulder.rotation.x = Math.sin(armLPhase) * 0.75;
+        this.parts.armR.elbow.rotation.x = 0.35 + Math.max(0, -Math.sin(armRPhase)) * 0.55;
+        this.parts.armL.elbow.rotation.x = 0.35 + Math.max(0, -Math.sin(armLPhase)) * 0.55;
 
-      // torso: forward lean + counter-rotation twist + vertical bob
-      const leanTarget = this.state === 'running' ? 0.12 + speedFactor * 0.08 : 0;
-      this.parts.spine.rotation.x = THREE.MathUtils.lerp(this.parts.spine.rotation.x, leanTarget, 0.15);
-      this.parts.hips.rotation.y = Math.sin(this.runTime) * 0.1;
-      this.parts.spine.rotation.y = -Math.sin(this.runTime) * 0.06;
-      this.parts.head.rotation.y = Math.sin(this.runTime) * -0.04;
+        // torso: forward lean + counter-rotation twist + vertical bob
+        const leanTarget = this.state === 'running' ? 0.12 + speedFactor * 0.08 : 0;
+        this.parts.spine.rotation.x = THREE.MathUtils.lerp(this.parts.spine.rotation.x, leanTarget, 0.15);
+        this.parts.hips.rotation.y = Math.sin(this.runTime) * 0.1;
+        this.parts.spine.rotation.y = -Math.sin(this.runTime) * 0.06;
+        this.parts.head.rotation.y = Math.sin(this.runTime) * -0.04;
+      }
 
       const bob = this.state === 'running' ? Math.abs(Math.sin(this.runTime * 2)) * 0.06 : 0;
       const squash = this.squashT > 0 ? this.squashT : 0;
       this.mesh.position.y = this.feetY + bob;
-      this.mesh.scale.set(1 + squash * 0.12, 1 - squash * 0.22, 1 + squash * 0.12);
+      if (!this.useReal) {
+        this.mesh.scale.set(1 + squash * 0.12, 1 - squash * 0.22, 1 + squash * 0.12);
+      }
     } else {
       this.mesh.position.y = this.feetY;
     }
@@ -423,6 +501,13 @@ export class Player {
   _updateIdle(delta) {
     this.idleTime += delta;
     const t = this.idleTime;
+
+    if (this.useReal && this.real) {
+      // gentle slow-motion run loop in place of the procedural breathing pose
+      this.real.mixer.update(delta * 0.35);
+      this.mesh.position.y = Math.sin(t * 1.3) * 0.008;
+      return;
+    }
     // gentle breathing + weight shift + a little head-turn, so the character
     // looks alive while standing on the menu rather than frozen mid-stride
     this.parts.spine.rotation.x = Math.sin(t * 1.3) * 0.02;
